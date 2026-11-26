@@ -62,17 +62,14 @@ _RECOMMENDATION_PRIORITY = {
 }
 
 
-def load_assessments(path: Path | None = None) -> pd.DataFrame:
-    """Read the assessment CSV as text.
-
-    Blank cells stay empty strings, so impossible ages such as ``0`` and
-    ``156`` are still visible before cleaning.
+def load_assessments_csv(path: Path | None = None) -> pd.DataFrame:
+    """Read the assessment CSV.
 
     Args:
         path: CSV location. Defaults to the file shipped with the assignment.
 
     Returns:
-        One row per recorded assessment, with the original columns.
+        Content of the csv, with the original columns.
     """
     frame = pd.read_csv(path or DATA_PATH, dtype=str, keep_default_na=False)
     return frame.loc[:, list(RAW_COLUMNS)].copy()
@@ -91,7 +88,7 @@ def clean_sex(value: str) -> str | None:
 
 
 def clean_site(value: str) -> str | None:
-    """Fold body-site typos and synonyms into one spelling.
+    """Fold site typos and synonyms into one spelling.
 
     Args:
         value: Raw localization cell.
@@ -134,12 +131,12 @@ def needs_clinician(dx: str) -> bool:
         raise ValueError(f"Unknown diagnosis: {dx!r}")
     return dx in ACTION_CLASSES
 
-
+# contains assumptions
 def clean_assessments(raw: pd.DataFrame) -> pd.DataFrame:
-    """Return one cleaned row per image.
+    """This function cleans the data within the assessment CSV.
 
     Args:
-        raw: Output of ``load_assessments``.
+        raw: DataFrame or Output of ``load_assessments``.
 
     Returns:
         One row per ``image_id``. ``sv_conflict`` is true when duplicate rows
@@ -148,9 +145,16 @@ def clean_assessments(raw: pd.DataFrame) -> pd.DataFrame:
     frame = raw.copy()
     for column in ("dx", "dx_type", "plan_type", "sv_recommendation"):
         frame[column] = frame[column].str.strip().str.lower()
+    # Clean the columns with their specific filters.
     frame["age"] = frame["age"].map(clean_age)
     frame["sex"] = frame["sex"].map(clean_sex)
     frame["localization"] = frame["localization"].map(clean_site)
+
+    # In case of image_id duplication, the logic is kept very simple for now:
+    # 'first' simply keeps the value from the first encountered observation.
+    # '_only_if_agreed' keeps the value if it's an agreement else considers it missing
+    # to avoid giving a bias to one observation.
+    # In case of duplicate (and different) sv_recommendation, we choose the most urgent value.
 
     images = frame.groupby("image_id", sort=False).agg(
         lesion_id=("lesion_id", "first"),
@@ -167,12 +171,12 @@ def clean_assessments(raw: pd.DataFrame) -> pd.DataFrame:
     )
     return images.reset_index()
 
-
+# contains assumptions
 def to_lesion_table(images: pd.DataFrame) -> pd.DataFrame:
     """Aggregate cleaned photos into one row per lesion.
 
-    Advice: any high photo escalates the lesion. Only low and unassessable
-    photos means reassured. Only unassessable photos means no decision.
+    Advice/Assumption: any high photo escalates the lesion. Only low and unassessable
+    photos means no-action (benign). Only unassessable photos means no decision.
 
     Args:
         images: Output of ``clean_assessments``.
@@ -187,6 +191,7 @@ def to_lesion_table(images: pd.DataFrame) -> pd.DataFrame:
         is_high=recommendation == RECOMMENDATION_HIGH,
         is_low=recommendation == RECOMMENDATION_LOW,
     )
+    # Assumption that dx always has the same value for the same lesion_id.
     lesions = counted.groupby("lesion_id", sort=True).agg(
         dx=("dx", "first"),
         dx_type=("dx_type", "first"),
