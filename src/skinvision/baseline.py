@@ -1,7 +1,7 @@
 """Demographic baseline: can age, sex, and body site alone separate the diagnoses?
 
 This is a lower bound, not the proposed system. The proposed system reads the
-photo; see ``docs/model_design.md``.
+photo; see ``model_design.md``.
 
 ``clinic_id``, ``device_version``, and ``plan_type`` are not features: they
 describe where a row came from. ``sv_recommendation`` is not a feature or a
