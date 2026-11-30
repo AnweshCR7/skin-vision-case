@@ -1,7 +1,8 @@
 """Evaluation harness for the SkinVision assessment.
 
-The runnable model is a demographic baseline. It is a lower bound, not the
-proposed system. The photo model is left open in ``model_design.md``.
+The demographic model is a lower bound. The photo model is a ResNet-18,
+either ImageNet weights or a fine-tuned checkpoint, plus a logistic
+regression. Both are described in ``model_design.md``.
 """
 
 __version__ = "0.1.0"
